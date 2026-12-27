@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: "30 22 * * 1-5"   # weekdays, after Treasury posts the day's curve
-    - cron: "30 12 * * 2-6"   # second pass in case of a late posting
+    - cron: "30 14 * * 2-6"   # next morning, after the NY Fed posts EFFR (about 9:00 New York)
   workflow_dispatch:
 
 permissions:
