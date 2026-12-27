@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US yield curve</title>
+<meta name="claude:search" content="Interactive US Treasury yield curve viewer with three tabs. Curve: pick a reference date by typing, calendar or slider and compare with 1, 3, 6, 12, 24 or 36 months earlier; fed funds and 1M to 30Y yields, 2s10s and 5s30s. Inflation: TIPS breakeven inflation (nominal minus real yield) at 5 to 30 years and the 5y5y forward. Equities: S&amp;P 500 earnings yield from Shiller CAPE, total-return CAPE or trailing P/E against the 10Y Treasury, 10Y TIPS or 10Y minus past inflation, with spread history and percentiles.">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#9a9a9a);--rule:light-dark(#e3e3e3,#2a2a2a);--soft:light-dark(#f4f4f4,#1a1a1a);--red:#e4002b;--blue:light-dark(#1f6fd1,#5a9cff);--up:light-dark(#c4001f,#ff5a6e);--dn:light-dark(#0a6b3d,#43c787)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:0 20px 48px}
+header{border-top:8px solid var(--ink);padding:18px 0 6px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(28px,4.6vw,46px);line-height:1.05;margin:0;font-weight:800;font-stretch:112%}
+h2{font-size:20px;margin:28px 0 6px;font-weight:700;font-stretch:112%}
+.meta{color:var(--grey);font-size:14px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--ink);border-radius:0;min-height:44px;padding:6px 10px}
+button{cursor:pointer;font-weight:600}
+button:hover{background:var(--soft)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label{font-size:14px;color:var(--grey);display:inline-flex;gap:8px;align-items:center}
+.seg{display:inline-flex}.seg button{border-right-width:0}.seg button:last-child{border-right-width:1px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+
+.ref{background:var(--ink);color:var(--bg);padding:16px 18px 10px;margin-top:12px}
+.ref .row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.ref label{color:inherit;opacity:.8}
+.ref input,.ref button,.ref select{background:var(--ink);color:var(--bg);border-color:var(--bg)}
+.ref button:hover{background:color-mix(in srgb,var(--bg) 15%,var(--ink))}
+#refText{font-size:22px;font-weight:700;width:9.5em;font-variant-numeric:tabular-nums}
+#refText.bad{border-color:var(--red);border-width:3px}
+.ref .dates{font-size:14px;opacity:.85;margin-left:auto}
+.ref .dates b{font-weight:700}
+#slider{-webkit-appearance:none;appearance:none;width:100%;margin:16px 0 4px;height:36px;min-height:36px;padding:0;border:0;background:transparent;touch-action:none}
+#slider::-webkit-slider-runnable-track{height:6px;background:color-mix(in srgb,var(--bg) 35%,var(--ink))}
+#slider::-moz-range-track{height:6px;background:color-mix(in srgb,var(--bg) 35%,var(--ink))}
+#slider::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-12px;border-radius:50%;background:var(--red);border:3px solid var(--bg)}
+#slider::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--red);border:3px solid var(--bg)}
+.years{position:relative;height:18px;font-size:13px;opacity:.75}
+.years span{position:absolute;transform:translateX(-50%)}
+
+.figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:10px;border-bottom:1px solid var(--rule)}
+.fig{padding:12px 12px 12px 0;border-right:1px solid var(--rule)}
+.fig{border-bottom:1px solid var(--rule)}
+.fig b{display:block;font-size:clamp(26px,2.8vw,34px);font-weight:800;font-stretch:112%;line-height:1.1;font-variant-numeric:tabular-nums}
+.fig span{font-size:14px;color:var(--grey);display:block}
+.fig .chg{font-size:13px;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:0 10px;color:var(--grey)}.fig .chg em{font-style:normal;min-width:5.2em}
+.up{color:var(--up)}.dn{color:var(--dn)}
+
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 0}
+.chart{position:relative}
+svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+svg text{fill:var(--grey);font-size:13px;font-family:inherit}
+.grid line{stroke:var(--rule)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--ink);padding:6px 10px;font-size:13px;white-space:nowrap;display:none;z-index:2;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{border-bottom:3px solid var(--ink);font-weight:700}
+tr.chgrow td{color:var(--grey);font-size:14px}
+tr.chgrow td.up{color:var(--up)}tr.chgrow td.dn{color:var(--dn)}
+.note{color:var(--grey);font-size:13px;margin-top:8px}
+.err{background:var(--red);color:#fff;padding:12px 16px;margin:12px 0;display:none}
+#loading{color:var(--grey);padding:24px 0}
+.ticks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 0 4px}
+.ticks #ticks{display:contents}
+.tk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rule);padding:0 10px;min-height:40px;font-size:15px;font-weight:600;cursor:pointer;user-select:none;color:var(--ink)}
+.tk input{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--ink)}
+.tk:has(input:checked){border-color:var(--ink);background:var(--soft)}
+.tk:has(input:focus-visible){outline:3px solid var(--red);outline-offset:2px}
+.backs{margin-top:10px;gap:6px}.bl{font-size:14px;opacity:.8;margin-right:4px}#backs{display:contents}
+.ref .tk{color:var(--bg);border-color:color-mix(in srgb,var(--bg) 30%,var(--ink))}
+.ref .tk:has(input:checked){border-color:var(--bg);background:color-mix(in srgb,var(--bg) 14%,var(--ink))}
+.ref .tk input{accent-color:var(--red)}
+.tk i{width:16px;height:4px;display:inline-block}
+.tabs{display:flex;margin-top:14px;border-bottom:3px solid var(--ink)}
+.tabs button{border:0;flex:0 1 auto;padding:8px 18px;font-size:17px;font-weight:700;font-stretch:112%}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.ref{margin-top:0}
+[hidden]{display:none!important}
+h3{font-size:16px;margin:18px 0 2px;font-weight:700}
+.bar .lab{font-size:14px;color:var(--grey);margin-right:-10px}
+.msg{border-left:4px solid var(--red);padding:8px 12px;background:var(--soft);margin:12px 0}
+.lnk{border:0;background:none;text-decoration:underline;font-weight:500;color:var(--grey);padding:6px 8px}
+@media(max-width:600px){main{padding:0 12px 40px}#refPick{display:none}.ref{padding:12px 12px 8px;margin-inline:-12px}.ref .dates{margin-left:0;font-size:13px}#refText{width:0;flex:1 1 7em;font-size:20px}.w{display:none}.tk{min-height:36px;padding:0 8px;font-size:14px;gap:5px}.tk input{width:16px;height:16px}label[for=refText]{display:none}.bl{width:100%}.ref .row{gap:8px}.seg button{min-height:40px}.ref .row button{min-width:48px}h1{font-size:26px}th,td{padding:6px 7px}table{font-size:14px}.ref .row button{padding:6px 8px}.figs{grid-template-columns:1fr 1fr}.tabs button{flex:1 1 0;padding:8px 4px;font-size:16px}.bar .lab{width:100%;margin:0 0 -4px}.bar{gap:8px}.seg button{font-size:14px;padding:6px 8px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1 id="title">US Treasury yield curve</h1>
+  <div class="meta" id="asof">Loading Treasury data…</div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Views">
+  <button type="button" role="tab" id="tab-curve" aria-controls="p-curve">Curve</button><button type="button" role="tab" id="tab-infl" aria-controls="p-infl">Inflation</button><button type="button" role="tab" id="tab-eq" aria-controls="p-eq">Equities</button>
+</nav>
+
+<section class="ref" aria-label="Reference date">
+  <div class="row">
+    <label for="refText">Reference</label>
+    <input id="refText" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" autocomplete="off" title="Type a date like 2024-03-15, 15/3/2024 or Mar 15 2024, then Enter">
+    <input id="refPick" type="date" aria-label="Pick reference from calendar">
+    <button type="button" id="prev" title="Previous trading day (←)" aria-label="Previous trading day">◀<span class="w"> Day</span></button>
+    <button type="button" id="next" title="Next trading day (→)" aria-label="Next trading day"><span class="w">Day </span>▶</button>
+    <button type="button" id="latest">Latest</button>
+    <div class="dates" id="dates"></div>
+  </div>
+  <input id="slider" type="range" min="0" max="0" value="0" aria-label="Reference date slider">
+  <div class="years" id="years"></div>
+  <div class="row"><label>Slider from <select id="from"></select> to latest close</label></div>
+  <div class="row backs" role="group" aria-label="Earlier curves to compare"><span class="bl">Compare with</span><span id="backs"></span></div>
+</section>
+
+<div class="err" id="err"></div>
+<div id="loading">Fetching yields from Treasury…</div>
+
+<div class="pane" id="p-curve" role="tabpanel" aria-labelledby="tab-curve">
+
+<div class="bar">
+  <span class="seg" role="group" aria-label="Maturity axis">
+    <button type="button" id="x-even" aria-pressed="true">Even</button><button type="button" id="x-mat" aria-pressed="false">Maturity</button>
+  </span>
+  <span class="seg" role="group" aria-label="Y axis">
+    <button type="button" id="y-lock" aria-pressed="true" title="Keep the yield axis still while you slide">Fixed axis</button><button type="button" id="y-fit" aria-pressed="false">Fit</button>
+  </span>
+  <button type="button" id="refresh" title="Reload the latest Treasury data">Refresh</button>
+</div>
+
+<div class="chart" id="curveWrap"><svg id="curve" height="420" role="img" aria-label="Yield curves for the reference date and the chosen earlier dates"></svg><div class="tip" id="tip1"></div></div>
+<div class="ticks" role="group" aria-label="Points on the curve to show"><span id="ticks"></span>
+  <button type="button" id="t-all" class="lnk">All</button><button type="button" id="t-def" class="lnk">Default</button></div>
+
+<div class="figs" id="figs"></div>
+
+<h2>Yields and changes</h2>
+<div class="scroll"><table id="tbl"></table></div>
+<p class="note">EFFR is the effective federal funds rate (overnight), available from 2000. Yields in %. Changes (under each figure and in the table) are in basis points (1 bp = 0.01%), reference minus the earlier date. 2s10s = 10Y minus 2Y and 5s30s = 30Y minus 5Y, in bp: positive means the curve slopes up, negative means it is inverted. A non-trading day uses the previous trading day.</p>
+
+<h2>History: click or drag across it to move the reference</h2>
+<div class="bar">
+  <span class="seg" role="group" aria-label="History series">
+    <button type="button" id="h-y" aria-pressed="true">Yields</button><button type="button" id="h-s" aria-pressed="false">2s10s and 5s30s</button>
+  </span>
+</div>
+<div class="chart" id="histWrap"><svg id="hist" height="300" role="img" aria-label="History of yields"></svg><div class="tip" id="tip2"></div></div>
+<p class="note" id="src">Source: U.S. Treasury daily par yield curve rates (home.treasury.gov); EFFR from the Federal Reserve Bank of New York.</p>
+</div>
+
+<div class="pane" id="p-infl" role="tabpanel" aria-labelledby="tab-infl" hidden>
+<div class="bar">
+  <span class="seg" role="group" aria-label="Curve shown">
+    <button type="button" id="i-be" aria-pressed="true">Breakevens</button><button type="button" id="i-r" aria-pressed="false">Real yields (TIPS)</button>
+  </span>
+</div>
+<div class="msg" id="imsg" hidden></div>
+<div class="chart" id="icurveWrap"><svg id="icurve" height="380" role="img" aria-label="Breakeven inflation by maturity for the reference date and the chosen earlier dates"></svg><div class="tip" id="tip3"></div></div>
+<div class="figs" id="ifigs"></div>
+<h2>Breakevens, real yields and changes</h2>
+<div class="scroll"><table id="itbl"></table></div>
+<p class="note">Breakeven inflation = nominal Treasury yield minus the TIPS real yield of the same maturity, in %: roughly the average yearly CPI inflation the market prices over that horizon. 5y5y is the expected average over the 5 years starting 5 years from now (2 × 10Y breakeven − 5Y breakeven). Breakevens also carry an inflation risk premium and a TIPS liquidity discount, so read them as a market price, not a pure forecast. TIPS real yields start in 2003 (20Y from 2004, 30Y with gaps until 2010). Changes are in bp.</p>
+<h2>History: click or drag across it to move the reference</h2>
+<div class="bar">
+  <span class="seg" role="group" aria-label="History series">
+    <button type="button" id="ih-k" aria-pressed="true">5Y, 10Y, 5y5y</button><button type="button" id="ih-a" aria-pressed="false">All breakevens</button><button type="button" id="ih-r" aria-pressed="false">Real yields</button>
+  </span>
+</div>
+<div class="chart" id="ihistWrap"><svg id="ihist" height="300" role="img" aria-label="History of breakeven inflation"></svg><div class="tip" id="tip4"></div></div>
+<p class="note">Source: U.S. Treasury daily par yield curve rates and daily par real yield curve rates (home.treasury.gov).</p>
+</div>
+
+<div class="pane" id="p-eq" role="tabpanel" aria-labelledby="tab-eq" hidden>
+<div class="bar">
+  <span class="lab">Earnings yield</span>
+  <span class="seg" role="group" aria-label="Earnings yield method">
+    <button type="button" id="e-cape" aria-pressed="true" title="1 / Shiller CAPE: 10-year average real earnings">CAPE</button><button type="button" id="e-tr" aria-pressed="false" title="1 / Shiller total-return CAPE: adjusts for buybacks and payout changes">TR CAPE</button><button type="button" id="e-pe" aria-pressed="false" title="Trailing 12-month reported earnings / price">Trailing P/E</button>
+  </span>
+  <span class="lab">versus</span>
+  <span class="seg" role="group" aria-label="Bond yield">
+    <button type="button" id="b-nom" aria-pressed="true" title="10Y Treasury nominal yield">10Y</button><button type="button" id="b-tips" aria-pressed="false" title="10Y TIPS real yield (from 2003)">10Y TIPS</button><button type="button" id="b-cpi" aria-pressed="false" title="10Y nominal minus average CPI inflation over the past 10 years (Shiller's excess CAPE yield)">10Y − CPI</button>
+  </span>
+  <label>Since <select id="erange"></select></label>
+</div>
+<div class="msg" id="emsg" hidden></div>
+<div class="figs" id="efigs"></div>
+<h3 id="eh1">Earnings yield and bond yield, %</h3>
+<div class="chart" id="echartWrap"><svg id="echart" height="300" role="img" aria-label="Earnings yield and bond yield over time"></svg><div class="tip" id="tip5"></div></div>
+<h3 id="eh2">Spread: earnings yield minus bond yield, percentage points</h3>
+<div class="chart" id="esprWrap"><svg id="espr" height="240" role="img" aria-label="Earnings yield minus bond yield over time"></svg><div class="tip" id="tip6"></div></div>
+<h2>All methods at the reference and earlier dates</h2>
+<div class="scroll"><table id="etbl"></table></div>
+<p class="note" id="enote">Monthly S&amp;P 500 data. <b>CAPE</b> (Shiller P/E) = price over the 10-year average of inflation-adjusted earnings, so its yield 1/CAPE is a <i>real</i> earnings yield. <b>TR CAPE</b> is Shiller's total-return version, which reinvests dividends to correct for the shift from dividends to buybacks; it runs a little higher than CAPE. <b>Trailing P/E</b> uses the last 12 months of reported earnings: noisier, and it spikes in recessions; the latest months reuse the last reported earnings until Shiller adds new ones. Because the CAPE yields are real, the fairest bond to compare with is a real yield: <b>10Y TIPS</b> (market real yield, from 2003) or <b>10Y − CPI</b> (10Y nominal minus the past 10 years' average inflation; earnings yield minus this is Shiller's excess CAPE yield, available back to 1881). <b>10Y</b> nominal is the classic "Fed model" comparison. 10Y nominal is the monthly average of Treasury's daily 10Y from 1990, and Shiller's GS10 before. Changes are in bp. Clicking or dragging on a chart moves the reference (from 1990).</p>
+<p class="note" id="esrc">Source: Robert J. Shiller, shillerdata.com; U.S. Treasury.</p>
+</div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
